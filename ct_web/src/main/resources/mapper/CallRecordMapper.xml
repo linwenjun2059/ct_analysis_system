@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dao.CallRecordDAO">
+
+    <!-- 根据条件查询通话记录 -->
+    <select id="queryCallRecords" resultType="com.model.CallRecordDetail">
+        SELECT 
+            call_id AS callId,
+            caller_number AS callerNumber,
+            callee_number AS calleeNumber,
+            call_type AS callType,
+            call_time AS callTime,
+            duration,
+            duration_str AS durationStr,
+            status,
+            region,
+            timestamp,
+            create_time AS createTime
+        FROM call_records_detail
+        WHERE 1=1
+        <if test="phoneNum != null and phoneNum != ''">
+            AND (caller_number = #{phoneNum} OR callee_number = #{phoneNum})
+        </if>
+        <if test="callType != null and callType != ''">
+            AND call_type = #{callType}
+        </if>
+        <if test="startDate != null">
+            AND call_time &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND call_time &lt;= #{endDate}
+        </if>
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        ORDER BY call_time DESC
+        <if test="offset != null and limit != null">
+            LIMIT #{offset}, #{limit}
+        </if>
+    </select>
+
+    <!-- 统计通话记录总数 -->
+    <select id="countCallRecords" resultType="int">
+        SELECT COUNT(*)
+        FROM call_records_detail
+        WHERE 1=1
+        <if test="phoneNum != null and phoneNum != ''">
+            AND (caller_number = #{phoneNum} OR callee_number = #{phoneNum})
+        </if>
+        <if test="callType != null and callType != ''">
+            AND call_type = #{callType}
+        </if>
+        <if test="startDate != null">
+            AND call_time &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND call_time &lt;= #{endDate}
+        </if>
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+    </select>
+
+    <!-- 获取通话分析数据 -->
+    <select id="getCallAnalysis" resultType="com.model.CallAnalysisByPhoneTime">
+        SELECT 
+            id,
+            phone_num AS phoneNum,
+            caller_or_callee AS callerOrCallee,
+            time_dimension AS timeDimension,
+            time_value AS timeValue,
+            call_type AS callType,
+            total_count AS totalCount,
+            connected_count AS connectedCount,
+            unconnected_count AS unconnectedCount,
+            duration_0_1 AS duration01,
+            duration_1_3 AS duration13,
+            duration_3_5 AS duration35,
+            duration_5_10 AS duration510,
+            duration_10plus AS duration10plus,
+            total_duration AS totalDuration,
+            avg_duration AS avgDuration,
+            create_time AS createTime
+        FROM call_analysis_by_phone_time
+        WHERE phone_num = #{phoneNum}
+        <if test="timeDimension != null and timeDimension != ''">
+            AND time_dimension = #{timeDimension}
+        </if>
+        <if test="startDate != null and endDate != null and timeDimension == 'day'">
+            AND time_value &gt;= DATE_FORMAT(#{startDate}, '%Y-%m-%d')
+            AND time_value &lt;= DATE_FORMAT(#{endDate}, '%Y-%m-%d')
+        </if>
+        ORDER BY time_value ASC
+    </select>
+
+    <!-- 获取通话类型分布统计 -->
+    <select id="getCallTypeDistribution" resultType="map">
+        SELECT 
+            call_type AS callType,
+            COUNT(*) AS count
+        FROM call_records_detail
+        WHERE (caller_number = #{phoneNum} OR callee_number = #{phoneNum})
+        <if test="startDate != null">
+            AND call_time &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND call_time &lt;= #{endDate}
+        </if>
+        GROUP BY call_type
+    </select>
+
+    <!-- 获取通话时长分布统计 -->
+    <select id="getCallDurationDistribution" resultType="map">
+        SELECT 
+            CASE 
+                WHEN duration &lt; 60 THEN '0-1分钟'
+                WHEN duration &lt; 180 THEN '1-3分钟'
+                WHEN duration &lt; 300 THEN '3-5分钟'
+                WHEN duration &lt; 600 THEN '5-10分钟'
+                ELSE '10分钟以上'
+            END AS durationRange,
+            COUNT(*) AS count
+        FROM call_records_detail
+        WHERE (caller_number = #{phoneNum} OR callee_number = #{phoneNum})
+        <if test="startDate != null">
+            AND call_time &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND call_time &lt;= #{endDate}
+        </if>
+        GROUP BY durationRange
+        ORDER BY 
+            CASE durationRange
+                WHEN '0-1分钟' THEN 1
+                WHEN '1-3分钟' THEN 2
+                WHEN '3-5分钟' THEN 3
+                WHEN '5-10分钟' THEN 4
+                WHEN '10分钟以上' THEN 5
+            END
+    </select>
+
+    <!-- 获取每日通话趋势 -->
+    <select id="getDailyCallTrend" resultType="map">
+        SELECT 
+            DATE_FORMAT(call_time, '%Y-%m-%d') AS date,
+            DATE_FORMAT(call_time, '%m/%d') AS dateLabel,
+            COUNT(*) AS count
+        FROM call_records_detail
+        WHERE (caller_number = #{phoneNum} OR callee_number = #{phoneNum})
+        <if test="startDate != null">
+            AND call_time &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND call_time &lt;= #{endDate}
+        </if>
+        GROUP BY DATE_FORMAT(call_time, '%Y-%m-%d'), DATE_FORMAT(call_time, '%m/%d')
+        ORDER BY date ASC
+    </select>
+
+</mapper>
+

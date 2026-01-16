@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dao.SmsRecordDAO">
+
+    <!-- 根据条件查询短信记录 -->
+    <select id="querySmsRecords" resultType="com.model.SmsRecordDetail">
+        SELECT 
+            sms_id AS smsId,
+            sender_number AS senderNumber,
+            receiver_number AS receiverNumber,
+            sms_type AS smsType,
+            send_time AS sendTime,
+            content,
+            content_preview AS contentPreview,
+            status,
+            region,
+            timestamp,
+            create_time AS createTime
+        FROM sms_records_detail
+        WHERE 1=1
+        <if test="phoneNum != null and phoneNum != ''">
+            AND (sender_number = #{phoneNum} OR receiver_number = #{phoneNum})
+        </if>
+        <if test="smsType != null and smsType != ''">
+            AND sms_type = #{smsType}
+        </if>
+        <if test="startDate != null">
+            AND send_time &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND send_time &lt;= #{endDate}
+        </if>
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        ORDER BY send_time DESC
+        <if test="offset != null and limit != null">
+            LIMIT #{offset}, #{limit}
+        </if>
+    </select>
+
+    <!-- 统计短信记录总数 -->
+    <select id="countSmsRecords" resultType="int">
+        SELECT COUNT(*)
+        FROM sms_records_detail
+        WHERE 1=1
+        <if test="phoneNum != null and phoneNum != ''">
+            AND (sender_number = #{phoneNum} OR receiver_number = #{phoneNum})
+        </if>
+        <if test="smsType != null and smsType != ''">
+            AND sms_type = #{smsType}
+        </if>
+        <if test="startDate != null">
+            AND send_time &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND send_time &lt;= #{endDate}
+        </if>
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+    </select>
+
+    <!-- 获取短信分析数据 -->
+    <select id="getSmsAnalysis" resultType="com.model.SmsAnalysisByPhoneTime">
+        SELECT 
+            id,
+            phone_num AS phoneNum,
+            sender_or_receiver AS senderOrReceiver,
+            time_dimension AS timeDimension,
+            time_value AS timeValue,
+            sms_type AS smsType,
+            total_count AS totalCount,
+            sent_count AS sentCount,
+            received_count AS receivedCount,
+            unread_count AS unreadCount,
+            total_words AS totalWords,
+            avg_words AS avgWords,
+            create_time AS createTime
+        FROM sms_analysis_by_phone_time
+        WHERE phone_num = #{phoneNum}
+        <if test="timeDimension != null and timeDimension != ''">
+            AND time_dimension = #{timeDimension}
+        </if>
+        <if test="startDate != null and endDate != null and timeDimension == 'day'">
+            AND time_value &gt;= DATE_FORMAT(#{startDate}, '%Y-%m-%d')
+            AND time_value &lt;= DATE_FORMAT(#{endDate}, '%Y-%m-%d')
+        </if>
+        ORDER BY time_value ASC
+    </select>
+
+    <!-- 获取短信类型分布统计 -->
+    <select id="getSmsTypeDistribution" resultType="map">
+        SELECT 
+            sms_type AS smsType,
+            COUNT(*) AS count
+        FROM sms_records_detail
+        WHERE (sender_number = #{phoneNum} OR receiver_number = #{phoneNum})
+        <if test="startDate != null">
+            AND send_time &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND send_time &lt;= #{endDate}
+        </if>
+        GROUP BY sms_type
+    </select>
+
+    <!-- 获取短信长度分布统计 -->
+    <select id="getSmsLengthDistribution" resultType="map">
+        SELECT 
+            CASE 
+                WHEN CHAR_LENGTH(content) &lt; 10 THEN '0-10字'
+                WHEN CHAR_LENGTH(content) &lt; 30 THEN '10-30字'
+                WHEN CHAR_LENGTH(content) &lt; 50 THEN '30-50字'
+                WHEN CHAR_LENGTH(content) &lt; 100 THEN '50-100字'
+                ELSE '100字以上'
+            END AS lengthRange,
+            COUNT(*) AS count
+        FROM sms_records_detail
+        WHERE (sender_number = #{phoneNum} OR receiver_number = #{phoneNum})
+        <if test="startDate != null">
+            AND send_time &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND send_time &lt;= #{endDate}
+        </if>
+        GROUP BY lengthRange
+        ORDER BY 
+            CASE lengthRange
+                WHEN '0-10字' THEN 1
+                WHEN '10-30字' THEN 2
+                WHEN '30-50字' THEN 3
+                WHEN '50-100字' THEN 4
+                WHEN '100字以上' THEN 5
+            END
+    </select>
+
+    <!-- 获取每日短信趋势 -->
+    <select id="getDailySmsTrend" resultType="map">
+        SELECT 
+            DATE_FORMAT(send_time, '%Y-%m-%d') AS date,
+            DATE_FORMAT(send_time, '%m/%d') AS dateLabel,
+            COUNT(*) AS count
+        FROM sms_records_detail
+        WHERE (sender_number = #{phoneNum} OR receiver_number = #{phoneNum})
+        <if test="startDate != null">
+            AND send_time &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND send_time &lt;= #{endDate}
+        </if>
+        GROUP BY DATE_FORMAT(send_time, '%Y-%m-%d'), DATE_FORMAT(send_time, '%m/%d')
+        ORDER BY date ASC
+    </select>
+
+    <!-- 获取短信发送接收比例 -->
+    <select id="getSmsSendReceiveRatio" resultType="map">
+        SELECT 
+            DATE_FORMAT(send_time, '%Y-%m-%d') AS date,
+            DATE_FORMAT(send_time, '%m/%d') AS dateLabel,
+            SUM(CASE WHEN sender_number = #{phoneNum} THEN 1 ELSE 0 END) AS sentCount,
+            SUM(CASE WHEN receiver_number = #{phoneNum} THEN 1 ELSE 0 END) AS receivedCount
+        FROM sms_records_detail
+        WHERE (sender_number = #{phoneNum} OR receiver_number = #{phoneNum})
+        <if test="startDate != null">
+            AND send_time &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND send_time &lt;= #{endDate}
+        </if>
+        GROUP BY DATE_FORMAT(send_time, '%Y-%m-%d'), DATE_FORMAT(send_time, '%m/%d')
+        ORDER BY date ASC
+    </select>
+
+</mapper>
+

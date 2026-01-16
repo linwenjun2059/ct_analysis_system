@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>通信数据分析系统</title>
+  <!-- 引入外部资源 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link id="font-awesome-css" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet" 
+        onerror="this.onerror=null; this.href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css';">
+  <script id="chartjs-script" src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+  
+  <!-- CDN 备用加载脚本 -->
+  <script>
+    // Chart.js CDN 备用加载（包含多个国内外CDN源）
+    (function() {
+      var chartjsScript = document.getElementById('chartjs-script');
+      var backupCDNs = [
+        // 国内CDN优先
+        'https://lf26-cdn-tos.bytecdntp.com/cdn/expire-1-M/Chart.js/3.7.1/chart.min.js',
+        'https://lib.baomitu.com/Chart.js/3.9.1/chart.min.js',
+        // 国际CDN
+        'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js',
+        'https://unpkg.com/chart.js@4.4.0/dist/chart.umd.min.js',
+        // 更多备选
+        'https://cdn.bootcdn.net/ajax/libs/Chart.js/3.9.1/chart.min.js'
+      ];
+      var currentBackupIndex = 0;
+      var isLoading = false;
+      
+      function loadBackupChartJS() {
+        if (isLoading) return;
+        isLoading = true;
+        
+        if (currentBackupIndex >= backupCDNs.length) {
+          console.error('所有 Chart.js CDN 都加载失败');
+          isLoading = false;
+          return;
+        }
+        
+        console.warn('[Chart.js] 尝试备用CDN [' + (currentBackupIndex + 1) + '/' + backupCDNs.length + ']: ' + backupCDNs[currentBackupIndex]);
+        var script = document.createElement('script');
+        script.src = backupCDNs[currentBackupIndex];
+        script.onload = function() {
+          console.log('[Chart.js] 备用CDN加载成功！');
+          isLoading = false;
+        };
+        script.onerror = function() {
+          console.warn('[Chart.js] 备用CDN加载失败: ' + backupCDNs[currentBackupIndex]);
+          isLoading = false;
+          currentBackupIndex++;
+          setTimeout(loadBackupChartJS, 500);
+        };
+        document.head.appendChild(script);
+      }
+      
+      // 检测主CDN是否加载成功
+      if (chartjsScript) {
+        chartjsScript.onerror = function() {
+          console.warn('[Chart.js] 主CDN加载失败，启动备用加载');
+          loadBackupChartJS();
+        };
+      }
+      
+      // 页面加载后检查Chart对象
+      window.addEventListener('DOMContentLoaded', function() {
+        setTimeout(function() {
+          if (typeof Chart === 'undefined') {
+            console.warn('[Chart.js] 主CDN未加载成功，启动备用加载');
+            loadBackupChartJS();
+          } else {
+            console.log('[Chart.js] 加载成功，版本: ' + (Chart.version || '未知'));
+          }
+        }, 2000);
+      });
+    })();
+  </script>
+  
+  <!-- Tailwind 配置 -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#165DFF',
+            secondary: '#36CFC9',
+            accent: '#FF7D00',
+            success: '#52C41A',
+            warning: '#FAAD14',
+            danger: '#FF4D4F',
+            dark: '#1D2129',
+            'gray-light': '#F2F3F5',
+            'gray-medium': '#C9CDD4'
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      }
+    }
+  </script>
+  
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .content-auto {
+        content-visibility: auto;
+      }
+      .sidebar-icon {
+        @apply flex items-center gap-3 px-4 py-3 text-gray-600 hover:bg-primary/10 hover:text-primary rounded-lg transition-all duration-200;
+      }
+      .sidebar-icon.active {
+        @apply bg-primary/10 text-primary font-medium;
+      }
+      .stat-card {
+        @apply bg-white rounded-xl shadow-sm p-5 border border-gray-100 hover:shadow-md transition-shadow duration-300;
+      }
+      .chart-container {
+        @apply bg-white rounded-xl shadow-sm p-5 border border-gray-100;
+      }
+      .page-content {
+        @apply hidden;
+      }
+      .page-content.active {
+        @apply block;
+      }
+      .btn-primary {
+        @apply bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors;
+      }
+      .btn-secondary {
+        @apply bg-white text-primary border border-primary px-4 py-2 rounded-lg hover:bg-primary/5 transition-colors;
+      }
+      .btn-danger {
+        @apply bg-danger text-white px-4 py-2 rounded-lg hover:bg-danger/90 transition-colors;
+      }
+      .table-row-hover {
+        @apply hover:bg-gray-50 transition-colors;
+      }
+    }
+  </style>
+</head>
+
+<body class="bg-gray-light font-sans text-dark min-h-screen flex overflow-hidden">
+  <!-- 侧边栏 -->
+  <aside id="sidebar" class="w-64 bg-white h-screen border-r border-gray-200 flex flex-col transition-all duration-300 ease-in-out z-20 -translate-x-full md:translate-x-0">
+    <!-- 品牌标识 -->
+    <div class="p-5 border-b border-gray-200 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-primary flex items-center justify-center text-white">
+          <i class="fa fa-bar-chart text-xl"></i>
+        </div>
+        <h1 class="text-xl font-bold text-primary">通信数据分析系统</h1>
+      </div>
+      <button id="toggle-sidebar" class="md:hidden text-gray-500 hover:text-primary">
+        <i class="fa fa-times"></i>
+      </button>
+    </div>
+    
+    
+    <!-- 导航菜单 -->
+    <nav class="flex-1 overflow-y-auto py-4">
+      <div class="px-4 mb-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+        数据概览
+      </div>
+      <a href="#dashboard" class="sidebar-icon active" data-page="dashboard">
+        <i class="fa fa-tachometer w-5 text-center"></i>
+        <span>数据总览</span>
+      </a>
+      
+      <div class="px-4 mb-2 mt-6 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+        数据查询
+      </div>
+      <a href="#call-records" class="sidebar-icon mt-1" data-page="call-records">
+        <i class="fa fa-phone w-5 text-center"></i>
+        <span>通话记录</span>
+      </a>
+      <a href="#message-records" class="sidebar-icon mt-1.5" data-page="message-records">
+        <i class="fa fa-comment w-5 text-center"></i>
+        <span>短信记录</span>
+      </a>
+      <a href="#user-analysis" class="sidebar-icon mt-1.5" data-page="user-analysis">
+        <i class="fa fa-user w-5 text-center"></i>
+        <span>用户分析</span>
+      </a>
+      
+    </nav>
+    
+  </aside>
+
+  <!-- 主内容区 -->
+  <div class="flex-1 flex flex-col overflow-hidden">
+    <!-- 顶部导航 -->
+    <header class="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6 z-10">
+      <div class="flex items-center gap-4">
+        <button id="mobile-menu-button" class="md:hidden text-gray-500 hover:text-primary">
+          <i class="fa fa-bars text-xl"></i>
+        </button>
+        <div class="flex items-center text-sm text-gray-500" id="breadcrumb">
+          <a href="#" class="hover:text-primary">首页</a>
+          <i class="fa fa-angle-right mx-2 text-gray-400 text-xs"></i>
+          <span class="text-primary">数据总览</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- 页面内容 -->
+    <main class="flex-1 overflow-y-auto p-6 bg-gray-50" style="max-height: calc(100vh - 4rem);">
+<!-- 数据总览页面 -->
+<div id="dashboard" class="page-content active">
+  <!-- 页面标题 -->
+  <div class="mb-6">
+    <h2 class="text-[clamp(1.5rem,3vw,2rem)] font-bold">数据总览</h2>
+    <p class="text-gray-500 mt-1">查询指定日期的通信数据关键指标与趋势分析</p>
+  </div>
+  
+  <!-- 新增日期查询区域 -->
+  <div id="dashboard-filters" class="bg-white rounded-xl shadow-sm p-5 border border-gray-100 mb-6">
+    <div class="flex flex-wrap items-end gap-3">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">查询日期</label>
+        <input type="date" value="2024-05-20" class="w-48 h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+      </div>
+      <div class="flex gap-3">
+        <button class="btn-secondary reset-btn" data-target="dashboard-filters">重置</button>
+        <button class="btn-primary">查询</button>
+      </div>
+    </div>
+  </div>
+  
+  <!-- 统计卡片 -->
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+    <!-- 今日通话总量 -->
+    <div class="stat-card">
+      <div class="flex justify-between items-start mb-4">
+        <div>
+          <p class="text-gray-500 text-sm">当日通话总量</p>
+          <h3 id="total-calls" class="text-3xl font-bold mt-1 text-gray-400">--</h3>
+        </div>
+        <div class="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+          <i class="fa fa-phone"></i>
+        </div>
+      </div>
+      <div id="total-calls-trend" class="flex items-center text-gray-400 text-sm">
+        <span>请选择日期查询</span>
+      </div>
+    </div>
+    
+    <!-- 平均通话时长 -->
+    <div class="stat-card">
+      <div class="flex justify-between items-start mb-4">
+        <div>
+          <p class="text-gray-500 text-sm">平均通话时长</p>
+          <h3 id="avg-duration" class="text-3xl font-bold mt-1 text-gray-400">--</h3>
+        </div>
+        <div class="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center text-secondary">
+          <i class="fa fa-clock-o"></i>
+        </div>
+      </div>
+      <div id="avg-duration-trend" class="flex items-center text-gray-400 text-sm">
+        <span>请选择日期查询</span>
+      </div>
+    </div>
+    
+    <!-- 活跃用户数 -->
+    <div class="stat-card">
+      <div class="flex justify-between items-start mb-4">
+        <div>
+          <p class="text-gray-500 text-sm">活跃用户数</p>
+          <h3 id="active-users" class="text-3xl font-bold mt-1 text-gray-400">--</h3>
+        </div>
+        <div class="w-10 h-10 rounded-full bg-success/10 flex items-center justify-center text-success">
+          <i class="fa fa-users"></i>
+        </div>
+      </div>
+      <div id="active-users-trend" class="flex items-center text-gray-400 text-sm">
+        <span>请选择日期查询</span>
+      </div>
+    </div>
+    
+    <!-- 短信总量 -->
+    <div class="stat-card">
+      <div class="flex justify-between items-start mb-4">
+        <div>
+          <p class="text-gray-500 text-sm">当日短信总量</p>
+          <h3 id="total-sms" class="text-3xl font-bold mt-1 text-gray-400">--</h3>
+        </div>
+        <div class="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center text-accent">
+          <i class="fa fa-comment"></i>
+        </div>
+      </div>
+      <div id="total-sms-trend" class="flex items-center text-gray-400 text-sm">
+        <span>请选择日期查询</span>
+      </div>
+    </div>
+  </div>
+  
+  <!-- 图表区域 -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+    <!-- 近7日通话趋势 -->
+    <div class="chart-container">
+      <div class="flex justify-between items-center mb-6">
+        <h3 class="font-semibold text-lg">当日时段通话量趋势</h3>
+
+      </div>
+      <div class="h-[300px]">
+        <canvas id="callTrendChart"></canvas>
+      </div>
+    </div>
+    
+    <!-- 各时段通话分布 -->
+    <div class="chart-container">
+      <div class="flex justify-between items-center mb-6">
+        <h3 class="font-semibold text-lg">各时段通话分布</h3>
+
+      </div>
+      <div class="h-[300px]">
+        <canvas id="timeDistributionChart"></canvas>
+      </div>
+    </div>
+  </div>
+  
+  <!-- 第二行图表 -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- 通话类型占比 -->
+    <div class="chart-container">
+      <div class="flex justify-between items-center mb-6">
+        <h3 class="font-semibold text-lg">通话类型占比</h3>
+        <div class="relative">
+
+        </div>
+      </div>
+      <div class="h-[300px] flex items-center justify-center">
+        <canvas id="callTypeChart"></canvas>
+      </div>
+    </div>
+    
+<!-- 地域通话分布（横向条形图/气泡图） -->
+<div class="chart-container">
+  <div class="flex justify-between items-center mb-6">
+    <h3 class="font-semibold text-lg">地域通话分布</h3>
+  </div>
+  <!-- 仅保留canvas容器，移除地图背景和数据点 -->
+  <div class="h-[300px]">
+    <canvas id="regionChart"></canvas>
+  </div>
+</div>
+  </div>
+</div>
+      
+      <!-- 通话记录页面 -->
+      <div id="call-records" class="page-content">
+        <div class="mb-6">
+          <h2 class="text-[clamp(1.5rem,3vw,2rem)] font-bold">通话记录查询</h2>
+          <p class="text-gray-500 mt-1">查询和分析详细的通话记录数据</p>
+        </div>
+        
+        <!-- 查询条件 -->
+        <div id="call-filters" class="bg-white rounded-xl shadow-sm p-5 border border-gray-100 mb-6">
+          <div class="flex flex-nowrap items-end gap-4 overflow-x-auto">
+            <div class="shrink-0">
+              <label class="block text-sm font-medium text-gray-700 mb-1">手机号</label>
+              <input id="call-phone" type="tel" placeholder="留空查询全部" maxlength="11" class="w-48 h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+            </div>
+            <div id="call-type-field" class="shrink-0">
+              <label class="block text-sm font-medium text-gray-700 mb-1">通话类型</label>
+              <select id="call-type" class="w-full h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+                <option value="">全部类型</option>
+                <option value="local">本地通话</option>
+                <option value="long">国内长途</option>
+                <option value="international">国际长途</option>
+                <option value="video">视频通话</option>
+              </select>
+            </div>
+            <div class="shrink-0">
+              <label class="block text-sm font-medium text-gray-700 mb-1">开始时间</label>
+              <input id="call-start-date" type="date" class="w-full h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+            </div>
+            <div class="shrink-0">
+              <label class="block text-sm font-medium text-gray-700 mb-1">结束时间</label>
+              <input id="call-end-date" type="date" class="w-full h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+            </div>
+            <div id="call-status-field" class="shrink-0">
+              <label class="block text-sm font-medium text-gray-700 mb-1">通话状态</label>
+              <select id="call-status" class="w-full h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+                <option value="">全部状态</option>
+                <option value="connected">已接通</option>
+                <option value="unconnected">未接通</option>
+              </select>
+            </div>
+          </div>
+          
+          <div class="flex items-center justify-between gap-3 mt-4">
+            <div class="flex items-center">
+              <label class="inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="call-analysis-toggle" class="sr-only peer">
+                <div class="w-11 h-6 bg-gray-200 rounded-full relative transition-colors peer-checked:bg-primary after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:bg-white after:rounded-full after:transition-transform peer-checked:after:translate-x-5"></div>
+                <span class="ml-2 text-sm text-gray-600">开启分析</span>
+              </label>
+            </div>
+            <div class="flex justify-end gap-3">
+              <button class="btn-secondary reset-btn" data-target="call-filters">重置</button>
+              <button class="btn-primary call-query-btn">查询</button>
+              <button class="btn-primary call-analysis-btn hidden">分析</button>
+            </div>
+          </div>
+        </div>
+        
+        
+    <!-- 通话记录列表 -->
+  <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+  <!-- 列表视图 -->
+    <div class="call-records-list">
+
+    <div class="p-5 border-b border-gray-100 flex justify-between items-center">
+      <h3 class="font-semibold">通话记录列表</h3>
+      <button class="btn-secondary text-sm">
+        <i class="fa fa-download mr-1"></i> 导出数据
+      </button>
+    </div>
+    
+
+    <div class="overflow-x-auto">
+      <!-- 表格代码 -->
+            <table class="min-w-full divide-y divide-gray-200">
+              <thead class="bg-gray-50">
+                <tr>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">手机号</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">对方号码</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">通话类型</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">通话时间</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">通话时长</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">通话状态</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+                </tr>
+              </thead>
+              <tbody class="bg-white divide-y divide-gray-200">
+                <tr>
+                  <td colspan="7" class="px-6 py-8 text-center text-gray-500">
+                    <i class="fa fa-search text-4xl mb-2 block text-gray-300"></i>
+                    <p>请输入手机号并点击查询按钮</p>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+    </div>
+    
+    <!-- 分页部分保持不变 -->
+    <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
+      <!-- 分页代码 -->
+            <div class="flex-1 flex justify-between sm:hidden">
+              <button class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+                上一页
+              </button>
+              <button class="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+                下一页
+              </button>
+            </div>
+            <div class="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+              <div>
+                <p class="text-sm text-gray-700">
+                  显示第 <span class="font-medium">0</span> 至 <span class="font-medium">0</span> 条，共 <span class="font-medium">0</span> 条记录
+                </p>
+              </div>
+              <div>
+                <nav class="relative z-0 inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
+                  <button class="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
+                    <span class="sr-only">上一页</span>
+                    <i class="fa fa-chevron-left text-xs"></i>
+                  </button>
+                  <button class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-primary text-sm font-medium text-white">
+                    1
+                  </button>
+                  <button class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+                    2
+                  </button>
+                  <button class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+                    3
+                  </button>
+                  <span class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700">
+                    ...
+                  </span>
+                  <button class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+                    26
+                  </button>
+                  <button class="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
+                    <span class="sr-only">下一页</span>
+                    <i class="fa fa-chevron-right text-xs"></i>
+                  </button>
+                </nav>
+              </div>
+            </div>
+    </div>
+  </div>
+  
+  <!-- 分析图表视图 (默认隐藏) -->
+  <div class="call-records-analysis hidden p-5">
+    <div class="p-5 border-b border-gray-100 flex justify-between items-center">
+      <h3 class="font-semibold">通话记录分析</h3>
+      <button class="btn-secondary text-sm">
+        <i class="fa fa-download mr-1"></i> 导出图表
+      </button>
+    </div>
+    
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 p-5" style="max-height: calc(100vh - 16rem); overflow-y: auto;">
+      <!-- 通话类型分析图表 -->
+      <div class="chart-container h-[300px]">
+        <h4 class="text-sm font-medium mb-3">通话类型分布</h4>
+        <canvas id="callTypeAnalysisChart"></canvas>
+      </div>
+      
+      <!-- 通话时长分析图表 -->
+      <div class="chart-container h-[300px]">
+        <h4 class="text-sm font-medium mb-3">通话时长分布</h4>
+        <canvas id="callDurationAnalysisChart"></canvas>
+      </div>
+      
+      <!-- 每日通话趋势图表 -->
+      <div class="chart-container h-[300px] md:col-span-2">
+        <h4 class="text-sm font-medium mb-3">每日通话趋势</h4>
+        <canvas id="dailyCallTrendChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+      </div>
+      
+      <!-- 短信记录页面 -->
+      <div id="message-records" class="page-content">
+        <div class="mb-6">
+          <h2 class="text-[clamp(1.5rem,3vw,2rem)] font-bold">短信记录查询</h2>
+          <p class="text-gray-500 mt-1">查询和分析详细的短信记录数据</p>
+        </div>
+        
+        <!-- 查询条件 -->
+        <div id="sms-filters" class="bg-white rounded-xl shadow-sm p-5 border border-gray-100 mb-6">
+          <div class="flex flex-nowrap items-end gap-4 overflow-x-auto">
+            <div class="shrink-0">
+              <label class="block text-sm font-medium text-gray-700 mb-1">手机号</label>
+              <input id="sms-phone" type="tel" placeholder="留空查询全部" maxlength="11" class="w-48 h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+            </div>
+            <div id="sms-type-field" class="shrink-0">
+              <label class="block text-sm font-medium text-gray-700 mb-1">短信类型</label>
+              <select id="sms-type" class="w-full h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+                <option value="">全部类型</option>
+                <option value="text">文本短信</option>
+                <option value="multimedia">彩信</option>
+                <option value="system">系统短信</option>
+              </select>
+            </div>
+            <div class="shrink-0">
+              <label class="block text-sm font-medium text-gray-700 mb-1">开始时间</label>
+              <input id="sms-start-date" type="date" class="w-full h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+            </div>
+            <div class="shrink-0">
+              <label class="block text-sm font-medium text-gray-700 mb-1">结束时间</label>
+              <input id="sms-end-date" type="date" class="w-full h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+            </div>
+            <div id="sms-status-field" class="shrink-0">
+              <label class="block text-sm font-medium text-gray-700 mb-1">短信状态</label>
+              <select id="sms-status" class="w-full h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+                <option value="">全部状态</option>
+                <option value="sent">已发送</option>
+                <option value="unreceived">未接收</option>
+                <option value="unread">未读</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-3 mt-4">
+            <div class="flex items-center">
+              <label class="inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="sms-analysis-toggle" class="sr-only peer">
+                <div class="w-11 h-6 bg-gray-200 rounded-full relative transition-colors peer-checked:bg-primary after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:bg-white after:rounded-full after:transition-transform peer-checked:after:translate-x-5"></div>
+                <span class="ml-2 text-sm text-gray-600">开启分析</span>
+              </label>
+            </div>
+            <div class="flex justify-end gap-3">
+              <button class="btn-secondary reset-btn" data-target="sms-filters">重置</button>
+              <button class="btn-primary sms-query-btn">查询</button>
+              <button class="btn-primary sms-analysis-btn hidden">分析</button>
+            </div>
+          </div>
+
+        </div>
+        
+        <!-- 短信记录列表 -->
+<div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+  <!-- 列表视图 -->
+  <div class="sms-records-list">
+    <div class="p-5 border-b border-gray-100 flex justify-between items-center">
+      <h3 class="font-semibold">短信记录列表</h3>
+      <button class="btn-secondary text-sm">
+        <i class="fa fa-download mr-1"></i> 导出数据
+      </button>
+    </div>
+    
+
+    <div class="overflow-x-auto">
+      <!-- 表格代码 -->
+                   <table class="min-w-full divide-y divide-gray-200">
+              <thead class="bg-gray-50">
+                <tr>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">手机号</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">对方号码</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">短信类型</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">发送时间</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">内容预览</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">状态</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+                </tr>
+              </thead>
+              <tbody class="bg-white divide-y divide-gray-200">
+                <tr>
+                  <td colspan="7" class="px-6 py-8 text-center text-gray-500">
+                    <i class="fa fa-search text-4xl mb-2 block text-gray-300"></i>
+                    <p>请输入手机号并点击查询按钮</p>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+    </div>
+    
+    <!-- 分页部分 -->
+    <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
+      <div class="flex-1 flex justify-between sm:hidden">
+        <button class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+          上一页
+        </button>
+        <button class="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+          下一页
+        </button>
+      </div>
+      <div class="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+        <div>
+          <p class="text-sm text-gray-700">
+            显示第 <span class="font-medium">0</span> 至 <span class="font-medium">0</span> 条，共 <span class="font-medium">0</span> 条记录
+          </p>
+        </div>
+        <div>
+          <nav class="relative z-0 inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
+            <button class="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
+              <span class="sr-only">上一页</span>
+              <i class="fa fa-chevron-left text-xs"></i>
+            </button>
+            <button class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-primary text-sm font-medium text-white">
+              1
+            </button>
+            <button class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+              2
+            </button>
+            <button class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+              3
+            </button>
+            <span class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700">
+              ...
+            </span>
+            <button class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+              20
+            </button>
+            <button class="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
+              <span class="sr-only">下一页</span>
+              <i class="fa fa-chevron-right text-xs"></i>
+            </button>
+          </nav>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <!-- 短信分析图表视图 (默认隐藏) -->
+  <div class="sms-records-analysis hidden p-5">
+    <div class="p-5 border-b border-gray-100 flex justify-between items-center">
+      <h3 class="font-semibold">短信记录分析</h3>
+      <button class="btn-secondary text-sm">
+        <i class="fa fa-download mr-1"></i> 导出图表
+      </button>
+    </div>
+    
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 p-5" style="max-height: calc(100vh - 16rem); overflow-y: auto;">
+      <!-- 短信类型分析图表 -->
+      <div class="chart-container h-[300px]">
+        <h4 class="text-sm font-medium mb-3">短信类型分布</h4>
+        <canvas id="smsTypeAnalysisChart"></canvas>
+      </div>
+      
+      <!-- 每日短信趋势图表 -->
+      <div class="chart-container h-[300px]">
+        <h4 class="text-sm font-medium mb-3">每日短信趋势</h4>
+        <canvas id="dailySmsTrendChart"></canvas>
+      </div>
+      
+      <!-- 短信发送与接收比例图表 -->
+      <div class="chart-container h-[300px] md:col-span-2">
+        <h4 class="text-sm font-medium mb-3">发送与接收比例</h4>
+        <canvas id="smsSendReceiveChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+      </div>
+      
+    
+      <!-- 用户消费行为分析页面 -->
+      <div id="user-analysis" class="page-content">
+        <div class="mb-6">
+          <h2 class="text-[clamp(1.5rem,3vw,2rem)] font-bold">用户消费行为分析</h2>
+          <p class="text-gray-500 mt-1">查询和分析指定用户的消费行为数据</p>
+        </div>
+        
+        <!-- 查询条件 -->
+        <div id="user-analysis-filters" class="bg-white rounded-xl shadow-sm p-5 border border-gray-100 mb-6">
+          <div class="flex flex-wrap items-end gap-3">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">手机号 <span class="text-danger">*</span></label>
+              <input id="user-analysis-phone" type="tel" placeholder="请输入11位手机号" maxlength="11" class="w-48 h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary" required>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">开始时间</label>
+              <input id="user-analysis-start-date" type="date" class="w-48 h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">结束时间</label>
+              <input id="user-analysis-end-date" type="date" class="w-48 h-10 px-4 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+            </div>
+          </div>
+          
+          <div class="flex justify-end gap-3 mt-4">
+            <button class="btn-secondary reset-btn" data-target="user-analysis-filters">重置</button>
+            <button class="btn-primary user-analysis-btn">分析</button>
+          </div>
+        </div>
+        
+        <!-- 用户基本信息卡片 -->
+        <div id="user-basic-info" class="bg-white rounded-xl shadow-sm p-5 border border-gray-100 mb-6 hidden">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <div class="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+                <i class="fa fa-user-circle text-2xl"></i>
+              </div>
+              <div>
+                <h3 class="text-lg font-semibold">-</h3>
+                <p class="text-gray-500 text-sm">分析时间：请输入手机号并点击分析</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+              <div class="text-center">
+                <p class="text-gray-500 text-sm">最后套餐</p>
+                <p class="font-medium">-</p>
+              </div>
+              <div class="text-center">
+                <p class="text-gray-500 text-sm">最后消费</p>
+                <p class="font-medium text-primary">-</p>
+              </div>
+              <div class="text-center">
+                <p class="text-gray-500 text-sm">平均每月消费</p>
+                <p class="font-medium text-success">-</p>
+              </div>
+              <div class="text-center">
+                <p class="text-gray-500 text-sm">当前分析信用等级</p>
+                <p class="font-medium">-</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- 1. 套餐选择偏好 -->
+        <div id="user-charts-section" class="hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+          <div class="chart-container">
+            <div class="flex justify-between items-center mb-6">
+              <h3 class="font-semibold text-lg">套餐选择偏好</h3>
+            </div>
+            <div class="h-[300px] flex items-center justify-center">
+              <canvas id="packagePreferenceChart"></canvas>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mt-4 text-center text-sm">
+              <div class="p-2 bg-gray-50 rounded-lg">
+                <p class="text-gray-500">低价套餐</p>
+                <p class="font-medium">0%</p>
+              </div>
+              <div class="p-2 bg-gray-50 rounded-lg">
+                <p class="text-gray-500">中价套餐</p>
+                <p class="font-medium">0%</p>
+              </div>
+              <div class="p-2 bg-gray-50 rounded-lg">
+                <p class="text-gray-500">高价套餐</p>
+                <p class="font-medium">0%</p>
+              </div>
+            </div>
+          </div>
+          
+          <!-- 2. 缴费习惯 -->
+          <div class="chart-container">
+            <div class="flex justify-between items-center mb-6">
+              <h3 class="font-semibold text-lg">缴费习惯分析</h3>
+
+            </div>
+            <div class="h-[300px]">
+              <canvas id="paymentHabitsChart"></canvas>
+            </div>
+          </div>
+        </div>
+        
+        <!-- 3. 增值业务订购 -->
+        <div class="chart-container mb-6">
+          <div class="flex justify-between items-center mb-6">
+            <h3 class="font-semibold text-lg">增值业务订购情况</h3>
+            <div class="flex gap-2">
+              <button id="service-active-btn" class="px-3 py-1 text-sm bg-primary/10 text-primary rounded-md service-filter-btn active" data-status="active">已开通</button>
+              <button id="service-cancelled-btn" class="px-3 py-1 text-sm text-gray-600 hover:bg-gray-100 rounded-md service-filter-btn" data-status="cancelled">已退订</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+              <thead class="bg-gray-50">
+                <tr>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">业务名称</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">开通时间</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">服务状态</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">月费</th>
+                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+                </tr>
+              </thead>
+              <tbody class="bg-white divide-y divide-gray-200">
+                <tr>
+                  <td colspan="5" class="px-6 py-8 text-center text-gray-500">
+                    <i class="fa fa-inbox text-4xl mb-2 block text-gray-300"></i>
+                    <p>请输入手机号并点击分析按钮查看增值业务</p>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        
+        <!-- 4. 消费波动 和 5. 欠费/停机历史 -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- 4. 消费波动 -->
+          <div class="chart-container lg:col-span-2">
+            <div class="mb-6">
+              <h3 class="font-semibold text-lg">月度消费金额变化趋势</h3>
+            </div>
+            <div class="h-[300px]">
+              <canvas id="consumptionTrendChart"></canvas>
+            </div>
+          </div>
+          
+          <!-- 5. 欠费/停机历史 -->
+          <div class="chart-container">
+            <div class="flex justify-between items-center mb-6">
+              <h3 class="font-semibold text-lg">欠费/停机历史</h3>
+
+            </div>
+            <div class="space-y-4 max-h-[300px] overflow-y-auto pr-2">
+              <div class="p-3 border border-gray-200 bg-gray-50 rounded-lg text-center text-gray-500">
+                <i class="fa fa-info-circle text-2xl mb-2 block"></i>
+                <p>请输入手机号并点击分析按钮查看历史记录</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        </div><!-- 关闭 user-charts-section -->
+      </div>
+
+
+      
+
+    </main>
+  </div>
+
+  <script>
+    // 全局图表实例存储，防止重复初始化
+    const chartInstances = {};
+    
+    // 侧边栏切换
+    document.getElementById('mobile-menu-button').addEventListener('click', function() {
+      const sidebar = document.getElementById('sidebar');
+      sidebar.classList.toggle('-translate-x-full');
+    });
+    
+    document.getElementById('toggle-sidebar').addEventListener('click', function() {
+      const sidebar = document.getElementById('sidebar');
+      sidebar.classList.add('-translate-x-full');
+    });
+    
+    // 页面切换
+    document.querySelectorAll('.sidebar-icon').forEach(link => {
+      link.addEventListener('click', function(e) {
+        e.preventDefault();
+        
+        // 更新活跃状态
+        document.querySelectorAll('.sidebar-icon').forEach(el => {
+          el.classList.remove('active');
+        });
+        this.classList.add('active');
+        
+        // 切换页面内容
+        const pageId = this.getAttribute('data-page');
+        document.querySelectorAll('.page-content').forEach(page => {
+          page.classList.remove('active');
+        });
+        document.getElementById(pageId).classList.add('active');
+        
+        // 更新面包屑
+        const breadcrumb = document.getElementById('breadcrumb');
+        breadcrumb.innerHTML = `
+          <a href="#" class="hover:text-primary">首页</a>
+          <i class="fa fa-angle-right mx-2 text-gray-400 text-xs"></i>
+          <span class="text-primary">${this.querySelector('span').textContent}</span>
+        `;
+        
+        // 在移动设备上点击后隐藏侧边栏
+        if (window.innerWidth < 768) {
+          document.getElementById('sidebar').classList.add('-translate-x-full');
+        }
+      });
+    });
+    
+    // 通话记录查询和分析切换
+    document.querySelector('.call-query-btn').addEventListener('click', function() {
+      document.querySelector('.call-records-list').classList.remove('hidden');
+      document.querySelector('.call-records-analysis').classList.add('hidden');
+    });
+    
+    document.querySelector('.call-analysis-btn').addEventListener('click', function() {
+      document.querySelector('.call-records-list').classList.add('hidden');
+      document.querySelector('.call-records-analysis').classList.remove('hidden');
+      // 图表将由 app.js 中的 analyzeCallRecords() 动态创建
+    });
+    
+    // 短信记录查询和分析切换
+    document.querySelector('.sms-query-btn').addEventListener('click', function() {
+      document.querySelector('.sms-records-list').classList.remove('hidden');
+      document.querySelector('.sms-records-analysis').classList.add('hidden');
+    });
+    
+    document.querySelector('.sms-analysis-btn').addEventListener('click', function() {
+      document.querySelector('.sms-records-list').classList.add('hidden');
+      document.querySelector('.sms-records-analysis').classList.remove('hidden');
+      // 图表将由 app.js 中的 analyzeSmsRecords() 动态创建
+    });
+
+    // 分析开关切换逻辑
+    function handleCallAnalysisToggle() {
+      const on = document.getElementById('call-analysis-toggle')?.checked;
+      const typeField = document.getElementById('call-type-field');
+      const statusField = document.getElementById('call-status-field');
+      const queryBtn = document.querySelector('.call-query-btn');
+      const analysisBtn = document.querySelector('.call-analysis-btn');
+      if (on) {
+        typeField && typeField.classList.add('hidden');
+        statusField && statusField.classList.add('hidden');
+        queryBtn && queryBtn.classList.add('hidden');
+        analysisBtn && analysisBtn.classList.remove('hidden');
+      } else {
+        typeField && typeField.classList.remove('hidden');
+        statusField && statusField.classList.remove('hidden');
+        queryBtn && queryBtn.classList.remove('hidden');
+        analysisBtn && analysisBtn.classList.add('hidden');
+      }
+    }
+    function handleSmsAnalysisToggle() {
+      const on = document.getElementById('sms-analysis-toggle')?.checked;
+      const typeField = document.getElementById('sms-type-field');
+      const statusField = document.getElementById('sms-status-field');
+      const queryBtn = document.querySelector('.sms-query-btn');
+      const analysisBtn = document.querySelector('.sms-analysis-btn');
+      if (on) {
+        typeField && typeField.classList.add('hidden');
+        statusField && statusField.classList.add('hidden');
+        queryBtn && queryBtn.classList.add('hidden');
+        analysisBtn && analysisBtn.classList.remove('hidden');
+      } else {
+        typeField && typeField.classList.remove('hidden');
+        statusField && statusField.classList.remove('hidden');
+        queryBtn && queryBtn.classList.remove('hidden');
+        analysisBtn && analysisBtn.classList.add('hidden');
+      }
+    }
+    const callToggleEl = document.getElementById('call-analysis-toggle');
+    if (callToggleEl) callToggleEl.addEventListener('change', handleCallAnalysisToggle);
+    const smsToggleEl = document.getElementById('sms-analysis-toggle');
+    if (smsToggleEl) smsToggleEl.addEventListener('change', handleSmsAnalysisToggle);
+    // 初始化为关闭分析
+    handleCallAnalysisToggle();
+    handleSmsAnalysisToggle();
+
+    // 重置功能：清空对应区域内的输入与选择，并重置开关
+    function resetForm(containerId) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      container.querySelectorAll('input[type="text"], input[type="date"]').forEach(el => el.value = '');
+      container.querySelectorAll('select').forEach(el => el.selectedIndex = 0);
+      // 保持开关状态不变，仅根据当前状态刷新筛选显示
+      if (containerId === 'call-filters') { handleCallAnalysisToggle(); }
+      if (containerId === 'sms-filters') { handleSmsAnalysisToggle(); }
+    }
+    document.querySelectorAll('.reset-btn').forEach(btn => {
+      btn.addEventListener('click', function() {
+        const target = this.getAttribute('data-target');
+        if (target) resetForm(target);
+      });
+    });
+    
+    // 初始化仪表盘图表
+    function initDashboardCharts() {
+      // 不显示初始数据，等待查询
+      const callTrendCtx = document.getElementById('callTrendChart');
+      if (callTrendCtx) {
+        dashboardCharts.hourlyTrend = new Chart(callTrendCtx, {
+          type: 'line',
+          data: {
+            labels: [],
+            datasets: [{
+              label: '通话量',
+              data: [],
+              borderColor: '#165DFF',
+              backgroundColor: 'rgba(22, 93, 255, 0.1)',
+              tension: 0.4,
+              fill: true
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                display: false
+              }
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+                ticks: {
+                  stepSize: 2,
+                  callback: function(value) {
+                    if (Number.isInteger(value)) {
+                      return value.toLocaleString();
+                    }
+                  }
+                },
+                grid: {
+                  color: 'rgba(0, 0, 0, 0.05)'
+                }
+              },
+              x: {
+                grid: {
+                  display: false
+                }
+              }
+            }
+          }
+        });
+      }
+      
+      // 各时段通话分布图
+      const timeDistributionCtx = document.getElementById('timeDistributionChart');
+      if (timeDistributionCtx) {
+        dashboardCharts.timeDistribution = new Chart(timeDistributionCtx, {
+          type: 'bar',
+          data: {
+            labels: ['0-3', '3-6', '6-9', '9-12', '12-15', '15-18', '18-21', '21-24'],
+            datasets: [{
+              label: '通话量',
+              data: [],
+              backgroundColor: '#36CFC9'
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                display: false
+              }
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+                ticks: {
+                  stepSize: 2,
+                  callback: function(value) {
+                    if (Number.isInteger(value)) {
+                      return value.toLocaleString();
+                    }
+                  }
+                },
+                grid: {
+                  color: 'rgba(0, 0, 0, 0.05)'
+                }
+              },
+              x: {
+                grid: {
+                  display: false
+                }
+              }
+            }
+          }
+        });
+      }
+      
+      // 通话类型占比图
+      const callTypeCtx = document.getElementById('callTypeChart');
+      if (callTypeCtx) {
+        dashboardCharts.callType = new Chart(callTypeCtx, {
+          type: 'doughnut',
+          data: {
+            labels: ['本地通话', '国内长途', '国际长途', '视频通话'],
+            datasets: [{
+              data: [],
+              backgroundColor: [
+                '#165DFF',
+                '#36CFC9',
+                '#FF4D4F',
+                '#52C41A'
+              ],
+              borderWidth: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: 'bottom'
+              }
+            },
+            cutout: '65%'
+          }
+        });
+      }
+      
+ // 地域通话分布 - 横向条形图
+      const regionCtx = document.getElementById('regionChart');
+      if (regionCtx) {
+        dashboardCharts.region = new Chart(regionCtx.getContext('2d'), {
+          type: 'bar',
+  data: {
+            labels: [],
+    datasets: [{
+      label: '通话量',
+              data: [],
+              backgroundColor: [],
+      borderColor: 'rgba(22, 93, 255, 1)',
+      borderWidth: 1
+    }]
+  },
+  options: {
+            indexAxis: 'y',
+    responsive: true,
+    maintainAspectRatio: false,
+    scales: {
+              x: {
+        beginAtZero: true,
+        ticks: {
+          stepSize: 2,
+          callback: function(value) {
+            if (Number.isInteger(value)) {
+              return value.toLocaleString();
+            }
+          }
+        },
+        title: {
+          display: true,
+          text: '通话数量'
+        }
+      },
+              y: {
+        title: {
+          display: true,
+          text: '城市'
+        }
+      }
+    },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: function(context) {
+            return `通话量: ${context.raw.toLocaleString()}`;
+          }
+        }
+      }
+    }
+  }
+});
+      }
+      
+      // 套餐选择偏好图表
+      const packageCtx = document.getElementById('packagePreferenceChart');
+      if (packageCtx) {
+        new Chart(packageCtx, {
+          type: 'doughnut',
+          data: {
+            labels: ['低价套餐', '中价套餐', '高价套餐'],
+            datasets: [{
+              data: [18, 65, 17],
+              backgroundColor: [
+                '#165DFF',
+                '#36CFC9',
+                '#FF7D00'
+              ],
+              borderWidth: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: 'bottom'
+              }
+            },
+            cutout: '65%'
+          }
+        });
+      }
+      
+      // 缴费习惯分析图表
+      const paymentCtx = document.getElementById('paymentHabitsChart');
+      if (paymentCtx) {
+        new Chart(paymentCtx, {
+          type: 'bar',
+          data: {
+            labels: ['微信支付', '支付宝', '银行卡', '充值卡', '其他'],
+            datasets: [{
+              label: '缴费次数',
+              data: [18, 15, 8, 3, 2],
+              backgroundColor: '#165DFF',
+              borderRadius: 4
+            }, {
+              label: '平均金额(元)',
+              data: [95, 110, 150, 50, 80],
+              backgroundColor: '#36CFC9',
+              borderRadius: 4
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: {
+                beginAtZero: true
+              }
+            }
+          }
+        });
+      }
+      
+      // 月度消费金额变化趋势图表
+      const consumptionCtx = document.getElementById('consumptionTrendChart');
+      if (consumptionCtx) {
+        new Chart(consumptionCtx, {
+          type: 'line',
+          data: {
+            labels: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
+            datasets: [{
+              label: '消费金额(元)',
+              data: [120, 135, 128, 142, 130, 155, 148, 132, 145, 152, 140, 142],
+              borderColor: '#165DFF',
+              backgroundColor: 'rgba(22, 93, 255, 0.1)',
+              fill: true,
+              tension: 0.3
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: {
+                beginAtZero: false,
+                min: 100
+              }
+            }
+          }
+        });
+      }
+      
+
+
+
+    }
+    
+    // 通话分析和短信分析图表现在由 app.js 中的动态函数创建
+    // initCallAnalysisCharts() 和 initSmsAnalysisCharts() 已移除
+    
+    // 页面加载完成后初始化仪表盘图表
+    window.addEventListener('load', function() {
+      initDashboardCharts();
+    });
+  </script>
+  
+  <!-- 引入自定义 JavaScript -->
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

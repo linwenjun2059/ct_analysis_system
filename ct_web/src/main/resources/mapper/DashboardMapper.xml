@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dao.DashboardDAO">
+
+    <!-- 获取指定日期的通话统计汇总 -->
+    <select id="getCallStatsByDate" resultType="com.model.CallStatisticsSummary">
+        SELECT 
+            stat_date AS statDate,
+            total_calls AS totalCalls,
+            avg_duration AS avgDuration,
+            connected_calls AS connectedCalls,
+            unconnected_calls AS unconnectedCalls,
+            local_calls AS localCalls,
+            long_calls AS longCalls,
+            international_calls AS internationalCalls,
+            video_calls AS videoCalls,
+            update_time AS updateTime
+        FROM call_statistics_summary
+        WHERE stat_date = #{statDate}
+    </select>
+
+    <!-- 获取指定日期的短信统计汇总 -->
+    <select id="getSmsStatsByDate" resultType="com.model.SmsStatisticsSummary">
+        SELECT 
+            stat_date AS statDate,
+            total_sms AS totalSms,
+            text_sms AS textSms,
+            multimedia_sms AS multimediaSms,
+            system_sms AS systemSms,
+            sent_sms AS sentSms,
+            received_sms AS receivedSms,
+            unread_sms AS unreadSms,
+            update_time AS updateTime
+        FROM sms_statistics_summary
+        WHERE stat_date = #{statDate}
+    </select>
+
+    <!-- 获取指定日期的用户统计汇总 -->
+    <select id="getUserStatsByDate" resultType="com.model.UserStatisticsSummary">
+        SELECT 
+            stat_date AS statDate,
+            active_user_count AS activeUserCount,
+            new_user_count AS newUserCount,
+            overdue_user_count AS overdueUserCount,
+            suspended_user_count AS suspendedUserCount,
+            update_time AS updateTime
+        FROM user_statistics_summary
+        WHERE stat_date = #{statDate}
+    </select>
+
+    <!-- 获取指定日期的小时通话分布 -->
+    <select id="getCallHourlyDistribution" resultType="com.model.CallHourlyDistribution">
+        SELECT 
+            id,
+            stat_date AS statDate,
+            hour_of_day AS hourOfDay,
+            call_count AS callCount,
+            create_time AS createTime
+        FROM call_hourly_distribution
+        WHERE stat_date = #{statDate}
+        ORDER BY hour_of_day ASC
+    </select>
+
+    <!-- 获取指定日期的地域通话分布 -->
+    <select id="getCallRegionDistribution" resultType="com.model.CallRegionDistribution">
+        SELECT 
+            id,
+            stat_date AS statDate,
+            region,
+            call_count AS callCount,
+            proportion,
+            create_time AS createTime
+        FROM call_region_distribution
+        WHERE stat_date = #{statDate}
+        <choose>
+            <when test="orderBy == 'DESC'">
+                ORDER BY call_count DESC
+            </when>
+            <otherwise>
+                ORDER BY call_count ASC
+            </otherwise>
+        </choose>
+        <if test="limit != null">
+            LIMIT #{limit}
+        </if>
+    </select>
+
+    <!-- 获取指定日期的通话类型统计 -->
+    <select id="getCallTypeStats" resultType="map">
+        SELECT 
+            local_calls AS localCalls,
+            long_calls AS longCalls,
+            international_calls AS internationalCalls,
+            video_calls AS videoCalls
+        FROM call_statistics_summary
+        WHERE stat_date = #{statDate}
+    </select>
+
+</mapper>
+

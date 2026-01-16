@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dao.UserAnalysisDAO">
+
+    <!-- 获取用户基本信息 -->
+    <select id="getUserBasicInfo" resultType="map">
+        SELECT 
+            t1.phone_num AS phoneNum,
+            t1.package_name AS currentPackage,
+            t1.monthly_consumption AS monthlyConsumption,
+            IFNULL(t2.avg_consumption, 0) AS avgMonthlyConsumption,
+            CASE 
+                WHEN t1.is_overdue = 0 AND t1.is_suspended = 0 THEN 'AA'
+                WHEN t1.is_overdue = 1 THEN 'B'
+                ELSE 'C'
+            END AS creditLevel
+        FROM telecom_user_behavior t1
+        LEFT JOIN (
+            SELECT 
+                phone_num, 
+                AVG(monthly_consumption) AS avg_consumption
+            FROM telecom_user_behavior
+            WHERE phone_num = #{phoneNum}
+            <if test="startDate != null">
+                AND data_generate_time &gt;= #{startDate}
+            </if>
+            <if test="endDate != null">
+                AND data_generate_time &lt;= #{endDate}
+            </if>
+            GROUP BY phone_num
+        ) t2 ON t1.phone_num = t2.phone_num
+        WHERE t1.phone_num = #{phoneNum}
+        ORDER BY t1.consumption_month DESC
+        LIMIT 1
+    </select>
+
+    <!-- 获取用户行为统计数据 -->
+    <select id="getUserBehaviorStats" resultType="com.model.UserBehaviorStatistics">
+        SELECT 
+            id,
+            phone_num AS phoneNum,
+            consumption_month AS statMonth,
+            package_id AS packageId,
+            package_name AS packageName,
+            package_price AS packagePrice,
+            monthly_consumption AS monthlyConsumption,
+            CASE 
+                WHEN value_added_service_name IS NOT NULL AND value_added_service_name != '' 
+                THEN (CHAR_LENGTH(value_added_service_name) - CHAR_LENGTH(REPLACE(value_added_service_name, ';', '')) + 1)
+                ELSE 0
+            END AS valueAddedServiceCount,
+            is_overdue AS isOverdue,
+            overdue_amount AS overdueAmount,
+            is_suspended AS isSuspended,
+            data_generate_time AS createTime
+        FROM telecom_user_behavior
+        WHERE phone_num = #{phoneNum}
+        <if test="startMonth != null and startMonth != ''">
+            AND consumption_month &gt;= #{startMonth}
+        </if>
+        <if test="endMonth != null and endMonth != ''">
+            AND consumption_month &lt;= #{endMonth}
+        </if>
+        ORDER BY consumption_month ASC
+    </select>
+
+    <!-- 获取套餐选择偏好统计 -->
+    <select id="getPackagePreference" resultType="map">
+        SELECT 
+            SUM(CASE WHEN package_price = 89 OR package_price = 99 THEN 1 ELSE 0 END) AS lowPriceCount,
+            SUM(CASE WHEN package_price = 129 THEN 1 ELSE 0 END) AS mediumPriceCount,
+            SUM(CASE WHEN package_price = 199 OR package_price = 299 THEN 1 ELSE 0 END) AS highPriceCount
+        FROM telecom_user_behavior
+        WHERE phone_num = #{phoneNum}
+        <if test="startDate != null">
+            AND data_generate_time &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND data_generate_time &lt;= #{endDate}
+        </if>
+    </select>
+
+    <!-- 获取缴费习惯分析 -->
+    <select id="getPaymentHabits" resultType="map">
+        SELECT 
+            payment_method AS paymentMethod,
+            COUNT(*) AS count,
+            AVG(payment_amount) AS amount
+        FROM telecom_user_behavior
+        WHERE phone_num = #{phoneNum}
+        AND payment_method IS NOT NULL
+        AND payment_time IS NOT NULL
+        GROUP BY payment_method
+        ORDER BY COUNT(*) DESC
+    </select>
+
+    <!-- 获取增值业务订购情况 -->
+    <select id="getValueAddedServices" resultType="map">
+        SELECT 
+            SUBSTRING_INDEX(SUBSTRING_INDEX(value_added_service_name, ';', numbers.n), ';', -1) AS serviceName,
+            SUBSTRING_INDEX(SUBSTRING_INDEX(service_open_time, ';', numbers.n), ';', -1) AS subscribeDate,
+            CASE 
+                WHEN service_cancel_time IS NULL OR SUBSTRING_INDEX(SUBSTRING_INDEX(service_cancel_time, ';', numbers.n), ';', -1) = '' 
+                THEN 'active'
+                ELSE 'cancelled'
+            END AS status,
+            CASE 
+                WHEN SUBSTRING_INDEX(SUBSTRING_INDEX(value_added_service_name, ';', numbers.n), ';', -1) = '彩铃' THEN 5.00
+                WHEN SUBSTRING_INDEX(SUBSTRING_INDEX(value_added_service_name, ';', numbers.n), ';', -1) = '云盘会员（100G）' THEN 10.00
+                WHEN SUBSTRING_INDEX(SUBSTRING_INDEX(value_added_service_name, ';', numbers.n), ';', -1) = '流量加餐包（10G）' THEN 15.00
+                WHEN SUBSTRING_INDEX(SUBSTRING_INDEX(value_added_service_name, ';', numbers.n), ';', -1) = '国际漫游' THEN 20.00
+                WHEN SUBSTRING_INDEX(SUBSTRING_INDEX(value_added_service_name, ';', numbers.n), ';', -1) = '来电显示' THEN 6.00
+                ELSE 5.00
+            END AS monthlyFee
+        FROM telecom_user_behavior
+        JOIN (
+            SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5
+        ) numbers
+        ON CHAR_LENGTH(value_added_service_name) - CHAR_LENGTH(REPLACE(value_added_service_name, ';', '')) >= numbers.n - 1
+        WHERE phone_num = #{phoneNum}
+        AND value_added_service_name IS NOT NULL
+        AND value_added_service_name != ''
+        ORDER BY consumption_month DESC
+        LIMIT 10
+    </select>
+
+    <!-- 获取月度消费趋势 -->
+    <select id="getConsumptionTrend" resultType="map">
+        SELECT 
+            consumption_month AS month,
+            monthly_consumption AS consumption
+        FROM telecom_user_behavior
+        WHERE phone_num = #{phoneNum}
+        ORDER BY consumption_month DESC
+        <if test="months != null">
+            LIMIT #{months}
+        </if>
+    </select>
+
+    <!-- 获取欠费/停机历史 -->
+    <select id="getOverdueHistory" resultType="map">
+        SELECT 
+            consumption_month AS recordDate,
+            CASE 
+                WHEN is_overdue = 1 AND is_suspended = 1 THEN 'overdue'
+                WHEN is_overdue = 1 THEN 'warning'
+                ELSE 'normal'
+            END AS type,
+            CASE 
+                WHEN is_overdue = 1 AND is_suspended = 1 THEN CONCAT('因账户欠费', overdue_amount, '元导致停机')
+                WHEN is_overdue = 1 THEN CONCAT('账户欠费', overdue_amount, '元')
+                ELSE '正常'
+            END AS description,
+            overdue_amount AS amount,
+            is_suspended AS isSuspended,
+            suspension_time AS suspensionTime,
+            resumption_time AS restoreTime,
+            'resolved' AS status
+        FROM telecom_user_behavior
+        WHERE phone_num = #{phoneNum}
+        AND (is_overdue = 1 OR is_suspended = 1)
+        ORDER BY consumption_month DESC
+        LIMIT 20
+    </select>
+
+</mapper>
+
